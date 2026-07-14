@@ -23,14 +23,22 @@ class Request_Handler {
 			$this->validate( $payload );
 			$fingerprint = hash( 'sha256', strtolower( $payload['email'] ) . '|' . preg_replace( '/\D/', '', $payload['phone'] ) . '|' . strtolower( $payload['brand'] . $payload['model'] ) );
 			if ( get_transient( 'lusi_perm_duplicate_' . substr( $fingerprint, 0, 32 ) ) ) {
-				throw new \RuntimeException( __( 'Questa richiesta risulta già inviata. Controlla l’email di conferma o riprova più tardi.', 'lusi-permute' ) );
+				throw new \InvalidArgumentException( __( 'Questa richiesta risulta già inviata. Controlla l’email di conferma o riprova più tardi.', 'lusi-permute' ) );
 			}
 
 			$request = Database::create_request( $this->main_data( $payload ), $this->meta_data( $payload ) );
 			$uploads = Media_Handler::handle_files( $request );
-			set_transient( 'lusi_perm_duplicate_' . substr( $fingerprint, 0, 32 ), $request['id'], 10 * MINUTE_IN_SECONDS );
-			( new Notifications() )->request_created( $request );
 			$request = Database::get_request( $request['id'] );
+			if ( ! $request || empty( $request['request_code'] ) ) {
+				throw new \RuntimeException( __( 'La richiesta non risulta salvata.', 'lusi-permute' ) );
+			}
+			set_transient( 'lusi_perm_duplicate_' . substr( $fingerprint, 0, 32 ), $request['id'], 10 * MINUTE_IN_SECONDS );
+			try {
+				( new Notifications() )->request_created( $request );
+			} catch ( \Throwable $notification_error ) {
+				Database::add_activity( $request['id'], 'notification_system_error', __( 'Errore interno durante la programmazione delle notifiche.', 'lusi-permute' ), array( 'error_code' => 'notification_exception' ), 0 );
+				lusi_perm_log( 'error', 'Errore sistema notifiche', array( 'request_id' => $request['id'], 'error' => $notification_error->getMessage() ) );
+			}
 			wp_send_json_success(
 				array(
 					'message'       => lusi_perm_setting( 'success_text' ),
@@ -44,9 +52,11 @@ class Request_Handler {
 					'upload_errors' => $uploads['errors'],
 				)
 			);
+		} catch ( \InvalidArgumentException $error ) {
+			wp_send_json_error( array( 'message' => $error->getMessage() ), 422 );
 		} catch ( \Throwable $error ) {
 			lusi_perm_log( 'error', 'Invio richiesta non riuscito', array( 'error' => $error->getMessage() ) );
-			wp_send_json_error( array( 'message' => $error->getMessage() ), 422 );
+			wp_send_json_error( array( 'message' => __( 'Non è stato possibile completare l’invio. I dati inseriti non sono stati cancellati. Riprova tra poco.', 'lusi-permute' ) ), 500 );
 		}
 	}
 

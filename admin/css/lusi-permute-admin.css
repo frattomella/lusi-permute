@@ -130,6 +130,12 @@
 .lusi-perm-notes article { padding:13px; border:1px solid #e1e6ee; border-radius:10px; background:#fafbfc; }
 .lusi-perm-notes p { margin:0 0 5px; }
 .lusi-perm-notes small { color:#7a8495; }
+.lusi-perm-notification-card { margin-top:16px; }
+.lusi-perm-notification-row { display:flex; padding:12px 0; align-items:flex-start; flex-direction:column; gap:5px; border-bottom:1px solid #edf0f4; }
+.lusi-perm-notification-row:last-of-type { border-bottom:0; }
+.lusi-perm-notification-row > strong { color:#344054; font-size:12px; }
+.lusi-perm-notification-row > small { color:#667085; overflow-wrap:anywhere; }
+.lusi-perm-notification-row form { margin:3px 0 0; }
 .lusi-perm-admin-frontend .lusi-perm-app { margin-top:0; }
 @media(max-width:1100px){.lusi-perm-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.lusi-perm-detail-grid{grid-template-columns:1fr}.lusi-perm-detail-grid aside{position:static}.lusi-perm-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:782px){

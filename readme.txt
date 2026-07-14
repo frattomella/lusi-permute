@@ -4,7 +4,7 @@ Tags: permuta, valutazione auto, concessionario, veicoli, lead
 Requires at least: 6.4
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,7 @@ Caratteristiche:
 * bozza temporanea nel browser;
 * upload sicuro con controllo MIME e ridimensionamento;
 * dashboard, filtri, CSV, note, attività e valutazione interna;
-* email tramite wp_mail e link WhatsApp;
+* email tramite wp_mail con log, retry e reinvio; link WhatsApp o Business API;
 * ricevuta PDF cliente;
 * ruoli e capability dedicate;
 * aggiornamenti da release GitHub pubbliche.
@@ -41,7 +41,7 @@ In tabelle dedicate nel database WordPress. Email e WhatsApp sono soltanto canal
 
 = Serve un account WhatsApp Business API? =
 
-No. La versione iniziale usa link `wa.me`. I campi Business API sono predisposti ma non attivi.
+No. La modalità `wa.me` richiede un clic. Per notifiche automatiche è disponibile una modalità Business API separata e configurabile.
 
 = Il plugin invia direttamente tramite Gmail? =
 
@@ -60,11 +60,20 @@ No, l'impostazione predefinita è Conserva dati. L'amministratore può scegliere
 
 == Changelog ==
 
+= 1.0.1 =
+* Corretto l'invio delle notifiche email per le nuove richieste.
+* Aggiunta validazione destinatari, mittente sicuro e gestione di `wp_mail_failed`.
+* Distinti i link WhatsApp dall'invio automatico tramite Business API.
+* Aggiunti log persistenti, diagnostica, reinvio manuale e retry automatici.
+
 = 1.0.0 =
 * Prima release stabile.
 * Wizard pubblico, upload, database, dashboard, email, WhatsApp, PDF, privacy e updater GitHub.
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+Aggiornamento critico: rende affidabili e tracciabili email e WhatsApp senza perdere le richieste in caso di errore.
 
 = 1.0.0 =
 Prima release stabile.

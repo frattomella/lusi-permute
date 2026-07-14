@@ -20,7 +20,7 @@ Il plugin non richiede Composer, Node.js o una compilazione dopo l'installazione
 4. Aprire **Lusi Permute → Impostazioni** e configurare concessionario, email, WhatsApp, privacy e campi.
 5. Inserire `[lusi_permuta]` nella pagina pubblica.
 
-All'attivazione vengono create cinque tabelle con `dbDelta`, le capability e i ruoli del plugin. I dati non vengono rimossi alla disinstallazione salvo scelta esplicita.
+All'attivazione vengono create sei tabelle con `dbDelta`, incluse le notifiche, oltre alle capability e ai ruoli del plugin. I dati non vengono rimossi alla disinstallazione salvo scelta esplicita.
 
 ## Shortcode
 
@@ -41,7 +41,7 @@ Attributi supportati:
 - `layout`: `wizard` oppure `compact`.
 - `titolo`: sostituisce il titolo introduttivo.
 - `categoria`: riservato alle integrazioni inventario.
-- `destinatario`: riservato al routing notifiche futuro.
+- `destinatario`: aggiunge un destinatario valido al routing email della richiesta.
 
 ### Modalità compatta
 
@@ -57,11 +57,12 @@ Usa lo stesso flusso affidabile con una presentazione più contenuta. Gli shortc
 - Bozza locale per sette giorni; i file restano soltanto in memoria e non sono salvati in `localStorage`.
 - Upload JPEG, PNG, WebP, HEIC/HEIF e PDF con controllo MIME, limite configurabile, nomi casuali, anteprima e ridimensionamento.
 - Schermata successo animata, ricevuta PDF firmata e pulsante WhatsApp.
-- Tabelle dedicate per richieste, metadati, allegati, note e attività.
+- Tabelle dedicate per richieste, metadati, allegati, note, attività e notifiche.
 - Dashboard con metriche, grafico, ricerca, filtri, paginazione, CSV e azioni massive.
 - Scheda pratica con cliente, veicolo, condizioni, allegati, valutazione, comunicazioni, note e cronologia.
-- Email HTML tramite `wp_mail()` compatibile con i comuni plugin SMTP.
-- WhatsApp semplice tramite link `wa.me`; campi predisposti per una futura Business API.
+- Email HTML tramite `wp_mail()` con destinatari validati, mittente sicuro, esiti persistenti e compatibilità con i comuni plugin SMTP.
+- WhatsApp tramite link `wa.me` chiaramente manuale oppure Business API configurabile per notifiche automatiche.
+- Retry progressivi, prevenzione duplicati, reinvio manuale e centro diagnostico delle notifiche.
 - Esportatore e cancellatore per gli strumenti privacy di WordPress.
 - Retention opzionale, IP memorizzato solo come hash HMAC, honeypot, nonce e rate limiting.
 - Import/export impostazioni JSON senza token.
@@ -85,11 +86,11 @@ Gli asset pubblici vengono accodati soltanto quando WordPress esegue uno shortco
 
 ## Email
 
-Lusi Permute usa `wp_mail()` e non conserva password SMTP. Configurare il trasporto con il provider o un plugin come WP Mail SMTP, quindi usare **Lusi Permute → Email → Invia email di test**. Vedere [docs/email.md](docs/email.md).
+Lusi Permute usa `wp_mail()` e non conserva password SMTP. Configurare il trasporto con il provider o un plugin come WP Mail SMTP, Post SMTP o FluentSMTP, quindi usare **Lusi Permute → Email → Invia email di test**. Lo stato “Inviata a WordPress” non equivale a consegna finale. Vedere [docs/email.md](docs/email.md).
 
 ## WhatsApp
 
-Inserire il numero completo di prefisso internazionale senza zeri iniziali, ad esempio `393331234567`. I placeholder disponibili sono documentati in [docs/whatsapp.md](docs/whatsapp.md).
+Inserire il numero completo di prefisso internazionale, ad esempio `+39 333 123 4567`; il plugin lo normalizza in `393331234567`. La modalità link richiede un clic, mentre la modalità Business API effettua una chiamata server reale. I placeholder disponibili sono documentati in [docs/whatsapp.md](docs/whatsapp.md).
 
 ## Privacy e sicurezza
 
@@ -105,7 +106,7 @@ Il token GitHub è facoltativo per repository pubblici. Se configurato, non vien
 
 1. Aggiornare la versione nell'header plugin, nella costante `LUSI_PERMUTE_VERSION`, in `readme.txt` e in `CHANGELOG.md`.
 2. Eseguire lint PHP e JavaScript e i test WordPress.
-3. Creare commit e tag annotato, ad esempio `v1.0.0`.
+3. Creare commit e tag annotato, ad esempio `v1.0.1`.
 4. Pubblicare branch e tag.
 5. Il workflow `.github/workflows/release.yml` verifica che tag e versione coincidano, crea lo ZIP con cartella radice `lusi-permute/`, crea una release pubblica e carica `lusi-permute.zip`.
 6. Verificare release, asset e rilevamento dalla pagina aggiornamenti WordPress.
@@ -125,4 +126,3 @@ I test funzionali completi richiedono un'installazione WordPress con database e 
 ## Licenza
 
 GPL-2.0-or-later. Vedere [LICENSE](LICENSE).
-

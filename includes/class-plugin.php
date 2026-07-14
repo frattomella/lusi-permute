@@ -20,11 +20,12 @@ class Plugin {
 		}
 		$this->ran = true;
 		add_action( 'plugins_loaded', array( $this, 'load_textdomain' ) );
-		add_action( 'admin_init', array( $this, 'maybe_upgrade' ) );
+		add_action( 'plugins_loaded', array( $this, 'maybe_upgrade' ), 5 );
 		add_action( 'lusi_perm_daily_cleanup', array( $this, 'retention_cleanup' ) );
 		add_action( 'admin_post_lusi_perm_pdf', array( 'LusiPermute\\PDF_Generator', 'download' ) );
 		add_action( 'admin_post_nopriv_lusi_perm_pdf', array( 'LusiPermute\\PDF_Generator', 'download' ) );
 		( new Request_Handler() )->register();
+		( new Notifications() )->register();
 		( new Frontend() )->register();
 		( new Admin() )->register();
 		( new Updater() )->register();
@@ -39,6 +40,14 @@ class Plugin {
 	public function maybe_upgrade() {
 		if ( Database::SCHEMA_VERSION !== get_option( 'lusi_perm_db_version' ) ) {
 			Database::install();
+		}
+		$saved = get_option( 'lusi_perm_settings', array() );
+		if ( ! is_array( $saved ) ) {
+			$saved = array();
+		}
+		$merged = wp_parse_args( $saved, lusi_perm_default_settings() );
+		if ( $merged !== $saved ) {
+			update_option( 'lusi_perm_settings', $merged );
 		}
 	}
 
@@ -73,7 +82,7 @@ class Plugin {
 		$wpdb->delete( $t['meta'], array( 'request_id' => $id ) );
 		$wpdb->delete( $t['notes'], array( 'request_id' => $id ) );
 		$wpdb->delete( $t['activities'], array( 'request_id' => $id ) );
+		$wpdb->delete( $t['notifications'], array( 'request_id' => $id ) );
 		$wpdb->delete( $t['requests'], array( 'id' => $id ) );
 	}
 }
-

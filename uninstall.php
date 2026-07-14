@@ -26,7 +26,7 @@ if ( 'delete_all' === $mode ) {
 	foreach ( $attachment_ids as $attachment_id ) {
 		wp_delete_attachment( (int) $attachment_id, true );
 	}
-	foreach ( array( 'lusi_perm_request_meta', 'lusi_perm_attachments', 'lusi_perm_notes', 'lusi_perm_activities', 'lusi_perm_requests' ) as $suffix ) {
+	foreach ( array( 'lusi_perm_request_meta', 'lusi_perm_attachments', 'lusi_perm_notes', 'lusi_perm_activities', 'lusi_perm_notifications', 'lusi_perm_requests' ) as $suffix ) {
 		$table = $wpdb->prefix . $suffix;
 		$wpdb->query( "DROP TABLE IF EXISTS {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}

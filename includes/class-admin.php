@@ -13,6 +13,10 @@ class Admin {
 		add_action( 'admin_post_lusi_perm_export_csv', array( $this, 'export_csv' ) );
 		add_action( 'admin_post_lusi_perm_bulk', array( $this, 'bulk_action' ) );
 		add_action( 'admin_post_lusi_perm_email_test', array( $this, 'email_test' ) );
+		add_action( 'admin_post_lusi_perm_whatsapp_test', array( $this, 'whatsapp_test' ) );
+		add_action( 'admin_post_lusi_perm_notification_action', array( $this, 'notification_action' ) );
+		add_action( 'admin_post_lusi_perm_notification_diagnostic', array( $this, 'notification_diagnostic' ) );
+		add_action( 'admin_notices', array( $this, 'configuration_notices' ) );
 		add_action( 'admin_post_lusi_perm_updater_action', array( $this, 'updater_action' ) );
 		add_action( 'admin_post_lusi_perm_demo', array( $this, 'demo_action' ) );
 		add_action( 'admin_post_lusi_perm_export_settings', array( $this, 'export_settings' ) );
@@ -191,6 +195,7 @@ class Admin {
 		$attachments = Database::get_attachments( $id );
 		$notes = Database::get_notes( $id );
 		$activities = Database::get_activities( $id );
+		$notifications = Database::get_notifications( $id );
 		$this->header( $request['request_code'], trim( $request['vehicle_brand'] . ' ' . $request['vehicle_model'] ) );
 		$wa = WhatsApp::link( $request, 'admin' );
 		echo '<div class="lusi-perm-request-head"><div><span class="lusi-perm-badge">' . esc_html( lusi_perm_status_label( $request['status'] ) ) . '</span><strong>' . esc_html( $request['customer_name'] . ' ' . $request['customer_surname'] ) . '</strong><a href="tel:' . esc_attr( $request['customer_phone'] ) . '">' . esc_html( $request['customer_phone'] ) . '</a><a href="mailto:' . esc_attr( $request['customer_email'] ) . '">' . esc_html( $request['customer_email'] ) . '</a></div><div class="lusi-perm-request-head__actions">' . ( $wa ? '<a class="button" href="' . esc_url( $wa ) . '" target="_blank" rel="noopener">WhatsApp</a>' : '' ) . '<a class="button" href="mailto:' . esc_attr( $request['customer_email'] ) . '">Email</a><a class="button" href="' . esc_url( PDF_Generator::signed_url( $request ) ) . '">' . esc_html__( 'PDF', 'lusi-permute' ) . '</a><button class="button" type="button" onclick="window.print()">' . esc_html__( 'Stampa', 'lusi-permute' ) . '</button></div></div>';
@@ -211,6 +216,7 @@ class Admin {
 		$this->notes_panel( $request, $notes );
 		echo '</main><aside>';
 		$this->request_update_form( $request );
+		$this->notification_card( $request, $notifications );
 		echo '</aside></div>';
 		$this->footer();
 	}
@@ -248,6 +254,62 @@ class Admin {
 		echo '<button class="button button-primary button-hero">' . esc_html__( 'Salva modifiche', 'lusi-permute' ) . '</button></form>';
 	}
 
+	private function notification_card( $request, $notifications ) {
+		$labels = array(
+			'admin_email'      => __( 'Email concessionario', 'lusi-permute' ),
+			'customer_email'   => __( 'Email cliente', 'lusi-permute' ),
+			'dealer_whatsapp'  => __( 'WhatsApp concessionario', 'lusi-permute' ),
+			'customer_whatsapp'=> __( 'WhatsApp cliente', 'lusi-permute' ),
+		);
+		$states = array(
+			'not_planned'      => __( 'Non prevista', 'lusi-permute' ),
+			'pending'          => __( 'In attesa', 'lusi-permute' ),
+			'processed'        => __( 'Inviata a WordPress/provider', 'lusi-permute' ),
+			'error'            => __( 'Errore', 'lusi-permute' ),
+			'retry_scheduled'  => __( 'Retry programmato', 'lusi-permute' ),
+			'to_verify'        => __( 'Da verificare', 'lusi-permute' ),
+			'link_available'   => __( 'Link disponibile', 'lusi-permute' ),
+		);
+		$by_type = array();
+		foreach ( $notifications as $notification ) {
+			$by_type[ $notification['notification_type'] ] = $notification;
+		}
+		echo '<section class="lusi-perm-panel lusi-perm-notification-card"><h2>' . esc_html__( 'Notifiche', 'lusi-permute' ) . '</h2>';
+		foreach ( $labels as $type => $label ) {
+			$item = $by_type[ $type ] ?? array( 'status' => 'not_planned', 'attempts' => 0, 'recipient' => '', 'last_attempt_at' => '', 'error_message' => '' );
+			echo '<div class="lusi-perm-notification-row"><strong>' . esc_html( $label ) . '</strong><span class="lusi-perm-badge">' . esc_html( $states[ $item['status'] ] ?? $item['status'] ) . '</span><small>' . esc_html( sprintf( __( 'Tentativi: %d', 'lusi-permute' ), (int) $item['attempts'] ) ) . ( $item['last_attempt_at'] ? ' · ' . esc_html( mysql2date( 'd/m/Y H:i', $item['last_attempt_at'] ) ) : '' ) . '</small>';
+			if ( $item['recipient'] ) {
+				echo '<small>' . esc_html( $item['recipient'] ) . '</small>';
+			}
+			if ( $item['error_message'] ) {
+				echo '<p class="description">' . esc_html( $item['error_message'] ) . '</p>';
+			}
+			if ( current_user_can( 'edit_lusi_permutes' ) && in_array( $type, array( 'admin_email', 'customer_email' ), true ) ) {
+				$this->notification_action_form( $request['id'], $type, $type === 'admin_email' ? __( 'Reinvia email al concessionario', 'lusi-permute' ) : __( 'Reinvia email al cliente', 'lusi-permute' ) );
+			}
+			if ( 'dealer_whatsapp' === $type && 'api' === Notification_Settings::whatsapp_mode() && current_user_can( 'edit_lusi_permutes' ) ) {
+				$this->notification_action_form( $request['id'], $type, __( 'Reinvia WhatsApp API', 'lusi-permute' ) );
+			}
+			if ( 'customer_whatsapp' === $type ) {
+				$url = WhatsApp::link( $request, 'admin' );
+				if ( $url ) {
+					echo '<a class="button button-small" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Apri WhatsApp verso il cliente', 'lusi-permute' ) . '</a>';
+				}
+			}
+			echo '</div>';
+		}
+		if ( current_user_can( 'edit_lusi_permutes' ) ) {
+			$this->notification_action_form( $request['id'], 'all', __( 'Reinvia tutte le notifiche', 'lusi-permute' ), true );
+		}
+		echo '</section>';
+	}
+
+	private function notification_action_form( $request_id, $type, $label, $confirm = false ) {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="lusi_perm_notification_action"><input type="hidden" name="request_id" value="' . esc_attr( $request_id ) . '"><input type="hidden" name="notification_type" value="' . esc_attr( $type ) . '">';
+		wp_nonce_field( 'lusi_perm_notification_' . $request_id . '_' . $type );
+		echo '<button class="button button-small"' . ( $confirm ? ' data-confirm="' . esc_attr__( 'Reinviare tutte le notifiche previste?', 'lusi-permute' ) . '"' : '' ) . '>' . esc_html( $label ) . '</button></form>';
+	}
+
 	public function settings( $section ) {
 		$titles = array( 'general' => __( 'Impostazioni generali', 'lusi-permute' ), 'appearance' => __( 'Aspetto', 'lusi-permute' ), 'fields' => __( 'Campi modulo', 'lusi-permute' ), 'notifications' => __( 'Notifiche', 'lusi-permute' ), 'whatsapp' => __( 'WhatsApp', 'lusi-permute' ), 'email' => __( 'Email', 'lusi-permute' ), 'privacy' => __( 'Privacy e sicurezza', 'lusi-permute' ) );
 		$this->header( $titles[ $section ], __( 'Le modifiche sono applicate a tutti i moduli pubblici.', 'lusi-permute' ) );
@@ -258,8 +320,9 @@ class Admin {
 		echo '</div>';
 		if ( 'fields' === $section ) { $this->form_field_config(); }
 		echo '<div class="lusi-perm-form-actions"><button class="button button-primary button-hero">' . esc_html__( 'Salva impostazioni', 'lusi-permute' ) . '</button></div></form>';
+		if ( 'notifications' === $section ) { $this->notification_center(); }
 		if ( 'email' === $section ) { $this->email_test_form(); }
-		if ( 'whatsapp' === $section ) { $test = lusi_perm_setting( 'whatsapp_number' ) ? 'https://wa.me/' . preg_replace( '/\D/', '', lusi_perm_setting( 'whatsapp_number' ) ) : ''; echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Test collegamento', 'lusi-permute' ) . '</h2><p>' . esc_html__( 'Salva il numero e verifica l’apertura di WhatsApp.', 'lusi-permute' ) . '</p><a class="button" ' . ( $test ? 'href="' . esc_url( $test ) . '" target="_blank" rel="noopener"' : 'aria-disabled="true"' ) . '>' . esc_html__( 'Testa collegamento WhatsApp', 'lusi-permute' ) . '</a></section>'; }
+		if ( 'whatsapp' === $section ) { $this->whatsapp_test_form(); }
 		$this->footer();
 	}
 
@@ -274,9 +337,9 @@ class Admin {
 			'fields' => array(
 				'plate_mode' => array( __( 'Targa', 'lusi-permute' ), 'select', array( 'required' => __( 'Obbligatoria', 'lusi-permute' ), 'optional' => __( 'Facoltativa', 'lusi-permute' ), 'hidden' => __( 'Nascosta', 'lusi-permute' ) ) ), 'accident_mode' => array( __( 'Incidenti importanti', 'lusi-permute' ), 'select', array( 'required' => __( 'Obbligatorio', 'lusi-permute' ), 'optional' => __( 'Facoltativo', 'lusi-permute' ), 'hidden' => __( 'Nascosto', 'lusi-permute' ) ) ), 'primary_photos_mode' => array( __( 'Foto principali', 'lusi-permute' ), 'select', array( 'required' => __( 'Obbligatorie', 'lusi-permute' ), 'recommended' => __( 'Consigliate', 'lusi-permute' ), 'optional' => __( 'Facoltative', 'lusi-permute' ) ) ), 'max_photos' => array( __( 'Numero massimo file', 'lusi-permute' ), 'number', array( 'min' => 1, 'max' => 30 ) ), 'max_file_size' => array( __( 'Dimensione massima file (MB)', 'lusi-permute' ), 'number', array( 'min' => 1, 'max' => 25 ) ), 'allowed_types' => array( __( 'Estensioni consentite', 'lusi-permute' ), 'text' ), 'closure_reasons' => array( __( 'Motivazioni di chiusura (una per riga)', 'lusi-permute' ), 'textarea' ),
 			),
-			'notifications' => array( 'email_enabled' => array( __( 'Abilita notifiche email', 'lusi-permute' ), 'checkbox' ), 'whatsapp_enabled' => array( __( 'Abilita WhatsApp', 'lusi-permute' ), 'checkbox' ), 'email_customer_copy' => array( __( 'Invia conferma al cliente', 'lusi-permute' ), 'checkbox' ), 'whatsapp_success_button' => array( __( 'Mostra WhatsApp dopo l’invio', 'lusi-permute' ), 'checkbox' ) ),
-			'whatsapp' => array( 'whatsapp_enabled' => array( __( 'Abilita WhatsApp semplice', 'lusi-permute' ), 'checkbox' ), 'whatsapp_number' => array( __( 'Numero WhatsApp con prefisso internazionale', 'lusi-permute' ), 'text' ), 'whatsapp_customer_text' => array( __( 'Testo precompilato cliente', 'lusi-permute' ), 'textarea' ), 'whatsapp_admin_text' => array( __( 'Testo precompilato amministratore', 'lusi-permute' ), 'textarea' ), 'whatsapp_success_button' => array( __( 'Mostra pulsante al termine', 'lusi-permute' ), 'checkbox' ), 'whatsapp_api_provider' => array( __( 'Provider Business API (futuro)', 'lusi-permute' ), 'text' ), 'whatsapp_phone_id' => array( __( 'Phone number ID', 'lusi-permute' ), 'text' ), 'whatsapp_business_id' => array( __( 'Business account ID', 'lusi-permute' ), 'text' ), 'whatsapp_api_token' => array( __( 'Access token Business API', 'lusi-permute' ), 'password' ), 'whatsapp_api_template' => array( __( 'Template Business API', 'lusi-permute' ), 'text' ), 'whatsapp_webhook' => array( __( 'Webhook Business API', 'lusi-permute' ), 'url' ) ),
-			'email' => array( 'email_enabled' => array( __( 'Abilita email', 'lusi-permute' ), 'checkbox' ), 'email_recipient' => array( __( 'Destinatario principale', 'lusi-permute' ), 'email' ), 'email_additional' => array( __( 'Destinatari aggiuntivi', 'lusi-permute' ), 'text' ), 'email_cc' => array( 'CC', 'text' ), 'email_bcc' => array( 'BCC', 'text' ), 'email_from_name' => array( __( 'Nome mittente', 'lusi-permute' ), 'text' ), 'email_from_address' => array( __( 'Email mittente', 'lusi-permute' ), 'email' ), 'email_reply_to' => array( 'Reply-To', 'email' ), 'email_admin_subject' => array( __( 'Oggetto amministratore', 'lusi-permute' ), 'text' ), 'email_customer_subject' => array( __( 'Oggetto cliente', 'lusi-permute' ), 'text' ), 'email_admin_template' => array( __( 'Testo email amministratore', 'lusi-permute' ), 'textarea' ), 'email_customer_template' => array( __( 'Testo email cliente', 'lusi-permute' ), 'textarea' ), 'email_customer_copy' => array( __( 'Invia copia al cliente', 'lusi-permute' ), 'checkbox' ), 'email_attach_pdf' => array( __( 'Allega PDF', 'lusi-permute' ), 'checkbox' ), 'email_attach_photos' => array( __( 'Allega foto principali', 'lusi-permute' ), 'checkbox' ), 'email_max_photos' => array( __( 'Numero massimo foto allegate', 'lusi-permute' ), 'number', array( 'min' => 1, 'max' => 8 ) ) ),
+			'notifications' => array( 'email_enabled' => array( __( 'Abilita notifiche email', 'lusi-permute' ), 'checkbox' ), 'whatsapp_enabled' => array( __( 'Abilita WhatsApp', 'lusi-permute' ), 'checkbox' ), 'email_customer_copy' => array( __( 'Invia conferma al cliente', 'lusi-permute' ), 'checkbox' ), 'whatsapp_success_button' => array( __( 'Mostra WhatsApp dopo l’invio', 'lusi-permute' ), 'checkbox' ), 'notification_retries' => array( __( 'Ritenta automaticamente le notifiche fallite', 'lusi-permute' ), 'checkbox' ) ),
+			'whatsapp' => array( 'whatsapp_enabled' => array( __( 'Abilita WhatsApp', 'lusi-permute' ), 'checkbox' ), 'whatsapp_mode' => array( __( 'Modalità', 'lusi-permute' ), 'select', array( 'link' => __( 'Link WhatsApp (richiede un clic)', 'lusi-permute' ), 'api' => __( 'WhatsApp Business API', 'lusi-permute' ) ) ), 'whatsapp_dealer_enabled' => array( __( 'Abilita notifiche al concessionario', 'lusi-permute' ), 'checkbox' ), 'whatsapp_dealer_auto' => array( __( 'Invia al ricevimento della nuova richiesta (solo API)', 'lusi-permute' ), 'checkbox' ), 'whatsapp_dealer_types' => array( __( 'Tipologie abilitate, separate da virgola (vuoto = tutte)', 'lusi-permute' ), 'text' ), 'whatsapp_number' => array( __( 'Numero concessionario con prefisso internazionale', 'lusi-permute' ), 'text' ), 'whatsapp_customer_text' => array( __( 'Testo cliente verso concessionario', 'lusi-permute' ), 'textarea' ), 'whatsapp_admin_text' => array( __( 'Testo operatore verso cliente', 'lusi-permute' ), 'textarea' ), 'whatsapp_dealer_text' => array( __( 'Testo notifica al concessionario', 'lusi-permute' ), 'textarea' ), 'whatsapp_success_button' => array( __( 'Mostra pulsante al termine', 'lusi-permute' ), 'checkbox' ), 'whatsapp_api_provider' => array( __( 'Provider API (usa “meta” per Cloud API)', 'lusi-permute' ), 'text' ), 'whatsapp_api_endpoint' => array( __( 'Endpoint API', 'lusi-permute' ), 'url' ), 'whatsapp_api_recipient' => array( __( 'Numero destinatario API', 'lusi-permute' ), 'text' ), 'whatsapp_phone_id' => array( __( 'Numero/Phone number ID mittente', 'lusi-permute' ), 'text' ), 'whatsapp_business_id' => array( __( 'Business account ID', 'lusi-permute' ), 'text' ), 'whatsapp_api_token' => array( __( 'Token API', 'lusi-permute' ), 'password' ), 'whatsapp_api_template' => array( __( 'Template approvato', 'lusi-permute' ), 'text' ), 'whatsapp_api_language' => array( __( 'Lingua template', 'lusi-permute' ), 'text' ), 'whatsapp_api_timeout' => array( __( 'Timeout API (secondi)', 'lusi-permute' ), 'number', array( 'min' => 5, 'max' => 30 ) ), 'whatsapp_webhook' => array( __( 'Webhook informativo', 'lusi-permute' ), 'url' ) ),
+			'email' => array( 'email_enabled' => array( __( 'Abilita email', 'lusi-permute' ), 'checkbox' ), 'email_recipient' => array( __( 'Destinatario principale', 'lusi-permute' ), 'email' ), 'email_additional' => array( __( 'Destinatari aggiuntivi', 'lusi-permute' ), 'text' ), 'email_admin_fallback' => array( __( 'Usa email amministratore WordPress come fallback', 'lusi-permute' ), 'checkbox' ), 'email_cc' => array( 'CC', 'text' ), 'email_bcc' => array( 'BCC', 'text' ), 'email_from_name' => array( __( 'Nome mittente', 'lusi-permute' ), 'text' ), 'email_from_address' => array( __( 'Email mittente (deve appartenere al dominio del sito)', 'lusi-permute' ), 'email' ), 'email_reply_to' => array( 'Reply-To alternativo', 'email' ), 'email_reply_to_customer' => array( __( 'Usa il cliente come Reply-To nell’email concessionario', 'lusi-permute' ), 'checkbox' ), 'email_admin_subject' => array( __( 'Oggetto amministratore', 'lusi-permute' ), 'text' ), 'email_customer_subject' => array( __( 'Oggetto cliente', 'lusi-permute' ), 'text' ), 'email_admin_template' => array( __( 'Testo email amministratore', 'lusi-permute' ), 'textarea' ), 'email_customer_template' => array( __( 'Testo email cliente', 'lusi-permute' ), 'textarea' ), 'email_customer_copy' => array( __( 'Invia copia al cliente', 'lusi-permute' ), 'checkbox' ), 'email_attach_pdf' => array( __( 'Allega PDF', 'lusi-permute' ), 'checkbox' ), 'email_attach_photos' => array( __( 'Allega foto principali', 'lusi-permute' ), 'checkbox' ), 'email_max_photos' => array( __( 'Numero massimo foto allegate', 'lusi-permute' ), 'number', array( 'min' => 1, 'max' => 4 ) ) ),
 			'privacy' => array( 'privacy_text' => array( __( 'Testo consenso privacy', 'lusi-permute' ), 'textarea' ), 'retention_months' => array( __( 'Conservazione dati (mesi)', 'lusi-permute' ), 'number', array( 'min' => 1, 'max' => 120 ) ), 'delete_after_retention' => array( __( 'Cancella automaticamente dopo la retention', 'lusi-permute' ), 'checkbox' ), 'captcha_enabled' => array( __( 'CAPTCHA opzionale (richiede integrazione)', 'lusi-permute' ), 'checkbox' ), 'declaration_enabled' => array( __( 'Richiedi dichiarazione correttezza dati', 'lusi-permute' ), 'checkbox' ), 'log_enabled' => array( __( 'Abilita log tecnico', 'lusi-permute' ), 'checkbox' ), 'github_token' => array( __( 'GitHub Token opzionale', 'lusi-permute' ), 'password' ), 'github_prereleases' => array( __( 'Consenti prerelease GitHub', 'lusi-permute' ), 'checkbox' ) ),
 		);
 		return $fields[ $section ] ?? array();
@@ -305,7 +368,52 @@ class Admin {
 	}
 
 	private function email_test_form() {
-		echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Invia email di test', 'lusi-permute' ) . '</h2><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="lusi-perm-inline-form"><input type="hidden" name="action" value="lusi_perm_email_test">'; wp_nonce_field( 'lusi_perm_email_test' ); echo '<input type="email" name="recipient" required value="' . esc_attr( lusi_perm_setting( 'email_recipient' ) ) . '"><button class="button">' . esc_html__( 'Invia email di test', 'lusi-permute' ) . '</button></form><p class="description">' . esc_html__( 'La consegna effettiva dipende dal server SMTP. Il test segnala se WordPress accetta l’invio.', 'lusi-permute' ) . '</p></section>';
+		$last = get_option( 'lusi_perm_email_test_result', array() );
+		echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Invia email di test', 'lusi-permute' ) . '</h2><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="lusi-perm-inline-form"><input type="hidden" name="action" value="lusi_perm_email_test">'; wp_nonce_field( 'lusi_perm_email_test' ); echo '<input type="email" name="recipient" required value="' . esc_attr( lusi_perm_setting( 'email_recipient' ) ) . '"><button class="button">' . esc_html__( 'Invia email di test', 'lusi-permute' ) . '</button></form><p class="description">' . esc_html__( 'Il plugin usa wp_mail() ed è compatibile con i comuni plugin SMTP. “Inviata a WordPress” non garantisce la consegna finale.', 'lusi-permute' ) . '</p>';
+		if ( $last ) {
+			echo '<dl class="lusi-perm-system-list"><dt>' . esc_html__( 'Ultimo test', 'lusi-permute' ) . '</dt><dd>' . esc_html( $last['date'] ?? '—' ) . '</dd><dt>' . esc_html__( 'Destinatario', 'lusi-permute' ) . '</dt><dd>' . esc_html( $last['recipient'] ?? '—' ) . '</dd><dt>' . esc_html__( 'Oggetto', 'lusi-permute' ) . '</dt><dd>' . esc_html( $last['subject'] ?? '—' ) . '</dd><dt>' . esc_html__( 'Risultato', 'lusi-permute' ) . '</dt><dd>' . esc_html( ! empty( $last['success'] ) ? __( 'Inviata a WordPress', 'lusi-permute' ) : __( 'Errore di invio', 'lusi-permute' ) ) . '</dd>' . ( ! empty( $last['error_message'] ) ? '<dt>' . esc_html__( 'Errore', 'lusi-permute' ) . '</dt><dd>' . esc_html( $last['error_message'] ) . '</dd>' : '' ) . '</dl>';
+		}
+		echo '</section>';
+	}
+
+	private function whatsapp_test_form() {
+		$mode = Notification_Settings::whatsapp_mode();
+		echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Test WhatsApp', 'lusi-permute' ) . '</h2>';
+		if ( 'api' === $mode ) {
+			echo '<p>' . esc_html__( 'Esegue una chiamata reale al provider configurato senza mostrare il token.', 'lusi-permute' ) . '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="lusi_perm_whatsapp_test">'; wp_nonce_field( 'lusi_perm_whatsapp_test' ); echo '<button class="button">' . esc_html__( 'Invia messaggio WhatsApp di test', 'lusi-permute' ) . '</button></form>';
+		} else {
+			$url = WhatsApp::test_link();
+			echo '<p>' . esc_html__( 'Il link apre una conversazione precompilata: non invia automaticamente alcun messaggio.', 'lusi-permute' ) . '</p><a class="button" ' . ( $url ? 'href="' . esc_url( $url ) . '" target="_blank" rel="noopener"' : 'aria-disabled="true"' ) . '>' . esc_html__( 'Apri test WhatsApp', 'lusi-permute' ) . '</a>';
+		}
+		$last = get_option( 'lusi_perm_whatsapp_last_result', array() );
+		if ( $last ) {
+			echo '<p class="description">' . esc_html( sprintf( __( 'Ultimo test/tentativo: %1$s — %2$s — HTTP %3$d', 'lusi-permute' ), $last['date'] ?? '—', ! empty( $last['success'] ) ? __( 'Elaborato', 'lusi-permute' ) : __( 'Errore', 'lusi-permute' ), absint( $last['http_code'] ?? 0 ) ) ) . '</p>';
+		}
+		echo '</section>';
+	}
+
+	private function notification_center() {
+		global $wpdb;
+		$t = Database::tables();
+		$latest = $wpdb->get_results( "SELECT notification_type, MAX(last_attempt_at) last_attempt, MAX(sent_at) last_success FROM {$t['notifications']} GROUP BY notification_type", OBJECT_K ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$recipients = Notification_Settings::admin_recipients();
+		$email_state = Notification_Settings::admin_email_enabled() && $recipients ? __( 'Configurata', 'lusi-permute' ) : __( 'Non configurata', 'lusi-permute' );
+		$wa_mode = Notification_Settings::whatsapp_mode();
+		echo '<section class="lusi-perm-panel"><div class="lusi-perm-panel__head"><h2>' . esc_html__( 'Centro notifiche', 'lusi-permute' ) . '</h2><span class="lusi-perm-badge">' . esc_html( Database::failed_notifications_count() ? __( 'Da verificare', 'lusi-permute' ) : __( 'Operativa', 'lusi-permute' ) ) . '</span></div><dl class="lusi-perm-system-list">';
+		$items = array(
+			__( 'Email concessionario', 'lusi-permute' ) => $email_state,
+			__( 'Destinatario', 'lusi-permute' ) => $recipients ? implode( ', ', $recipients ) : '—',
+			__( 'Ultimo tentativo email', 'lusi-permute' ) => isset( $latest['admin_email'] ) ? $latest['admin_email']->last_attempt : '—',
+			__( 'Ultimo successo email', 'lusi-permute' ) => isset( $latest['admin_email'] ) ? $latest['admin_email']->last_success : '—',
+			__( 'Email cliente', 'lusi-permute' ) => Notification_Settings::customer_email_enabled() ? __( 'Attiva', 'lusi-permute' ) : __( 'Non prevista', 'lusi-permute' ),
+			__( 'Modalità WhatsApp', 'lusi-permute' ) => array( 'off' => __( 'Non configurata', 'lusi-permute' ), 'link' => __( 'Link WhatsApp', 'lusi-permute' ), 'api' => __( 'WhatsApp Business API', 'lusi-permute' ) )[ $wa_mode ],
+			__( 'Numero concessionario', 'lusi-permute' ) => Notification_Settings::dealer_whatsapp_number() ?: '—',
+			__( 'Notifiche fallite', 'lusi-permute' ) => Database::failed_notifications_count(),
+		);
+		foreach ( $items as $label => $value ) {
+			echo '<dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( (string) $value ) . '</dd>';
+		}
+		echo '</dl></section>';
 	}
 
 	public function tools() {
@@ -314,7 +422,7 @@ class Admin {
 		foreach ( array( 'create' => __( 'Crea dati dimostrativi', 'lusi-permute' ), 'delete' => __( 'Elimina dati dimostrativi', 'lusi-permute' ) ) as $action => $label ) { echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="lusi_perm_demo"><input type="hidden" name="demo_action" value="' . esc_attr( $action ) . '">'; wp_nonce_field( 'lusi_perm_demo' ); echo '<button class="button' . ( 'create' === $action ? ' button-primary' : '' ) . '">' . esc_html( $label ) . '</button></form>'; }
 		echo '</div></section><section class="lusi-perm-panel"><h2>' . esc_html__( 'Impostazioni JSON', 'lusi-permute' ) . '</h2><p>' . esc_html__( 'I token vengono sempre esclusi dal file esportato.', 'lusi-permute' ) . '</p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=lusi_perm_export_settings' ), 'lusi_perm_export_settings' ) ) . '">' . esc_html__( 'Esporta impostazioni', 'lusi-permute' ) . '</a><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="lusi-perm-import-form"><input type="hidden" name="action" value="lusi_perm_import_settings">'; wp_nonce_field( 'lusi_perm_import_settings' ); echo '<input type="file" name="settings_file" accept="application/json,.json" required><button class="button">' . esc_html__( 'Importa JSON', 'lusi-permute' ) . '</button></form><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="lusi-perm-import-form"><input type="hidden" name="action" value="lusi_perm_reset_settings">'; wp_nonce_field( 'lusi_perm_reset_settings' ); echo '<button class="button" data-confirm="' . esc_attr__( 'Ripristinare tutte le impostazioni predefinite? I token saranno cancellati.', 'lusi-permute' ) . '">' . esc_html__( 'Reset impostazioni', 'lusi-permute' ) . '</button></form></section></div>';
 		$log_files = $this->log_files();
-		echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Log di sistema', 'lusi-permute' ) . '</h2><p>' . esc_html__( 'Il log è disattivato per impostazione predefinita e non include token, password o documenti.', 'lusi-permute' ) . '</p><div class="lusi-perm-quick-actions">';
+		echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Log di sistema', 'lusi-permute' ) . '</h2><p>' . esc_html__( 'Il log errori è attivo per le nuove installazioni, resta controllabile dalle impostazioni e non include token, password o documenti.', 'lusi-permute' ) . '</p><div class="lusi-perm-quick-actions">';
 		foreach ( array( 'download' => __( 'Scarica log', 'lusi-permute' ), 'clear' => __( 'Svuota log', 'lusi-permute' ) ) as $action => $label ) { echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="lusi_perm_log_action"><input type="hidden" name="log_action" value="' . esc_attr( $action ) . '">'; wp_nonce_field( 'lusi_perm_log_action' ); echo '<button class="button" ' . ( ! $log_files ? 'disabled' : '' ) . ( 'clear' === $action ? ' data-confirm="' . esc_attr__( 'Svuotare tutti i file di log?', 'lusi-permute' ) . '"' : '' ) . '>' . esc_html( $label ) . '</button></form>'; }
 		echo '</div>';
 		if ( $log_files ) { $latest = reset( $log_files ); $contents = file_get_contents( $latest ); $tail = substr( (string) $contents, -12000 ); echo '<pre class="lusi-perm-log-view">' . esc_html( $tail ) . '</pre>'; } else { echo '<p class="description">' . esc_html__( 'Nessuna voce di log disponibile.', 'lusi-permute' ) . '</p>'; }
@@ -326,6 +434,11 @@ class Admin {
 		$this->header( __( 'Stato sistema', 'lusi-permute' ), __( 'Diagnostica installazione e aggiornamenti GitHub Releases.', 'lusi-permute' ) );
 		$release = Updater::fetch();
 		$uploads = wp_upload_dir();
+		$email_recipients = Notification_Settings::admin_recipients();
+		$last_email_error = get_option( 'lusi_perm_email_last_error', array() );
+		$last_email_success = get_option( 'lusi_perm_email_last_success', array() );
+		$wa_mode = Notification_Settings::whatsapp_mode();
+		$cron_disabled = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
 		$checks = array(
 			__( 'Versione installata', 'lusi-permute' ) => LUSI_PERMUTE_VERSION,
 			__( 'Repository', 'lusi-permute' ) => Updater::REPOSITORY,
@@ -338,11 +451,22 @@ class Admin {
 			__( 'WordPress', 'lusi-permute' ) => get_bloginfo( 'version' ),
 			__( 'Database', 'lusi-permute' ) => get_option( 'lusi_perm_db_version', __( 'Non installato', 'lusi-permute' ) ),
 			__( 'Upload', 'lusi-permute' ) => wp_is_writable( $uploads['basedir'] ) ? __( 'Scrivibile', 'lusi-permute' ) : __( 'Non scrivibile', 'lusi-permute' ),
-			__( 'Email', 'lusi-permute' ) => lusi_perm_setting( 'email_enabled' ) ? __( 'Abilitata', 'lusi-permute' ) : __( 'Disabilitata', 'lusi-permute' ),
-			__( 'WhatsApp', 'lusi-permute' ) => lusi_perm_setting( 'whatsapp_enabled' ) ? __( 'Abilitato', 'lusi-permute' ) : __( 'Disabilitato', 'lusi-permute' ),
+			__( 'Funzione wp_mail()', 'lusi-permute' ) => function_exists( 'wp_mail' ) ? __( 'Disponibile', 'lusi-permute' ) : __( 'Non disponibile', 'lusi-permute' ),
+			__( 'Email amministrativa', 'lusi-permute' ) => $email_recipients ? implode( ', ', $email_recipients ) : __( 'Non configurata', 'lusi-permute' ),
+			__( 'Mittente effettivo', 'lusi-permute' ) => Notification_Settings::from_email() ?: __( 'Non valido', 'lusi-permute' ),
+			__( 'Plugin SMTP rilevato', 'lusi-permute' ) => Notification_Settings::smtp_plugin() ?: __( 'Nessuno rilevato', 'lusi-permute' ),
+			__( 'Ultimo invio email riuscito', 'lusi-permute' ) => $last_email_success['date'] ?? '—',
+			__( 'Ultimo errore email', 'lusi-permute' ) => $last_email_error['message'] ?? '—',
+			__( 'Modalità WhatsApp', 'lusi-permute' ) => $wa_mode,
+			__( 'Numero WhatsApp valido', 'lusi-permute' ) => Notification_Settings::dealer_whatsapp_number() ? __( 'Sì', 'lusi-permute' ) : __( 'No', 'lusi-permute' ),
+			__( 'Stato API WhatsApp', 'lusi-permute' ) => 'api' === $wa_mode ? ( lusi_perm_setting( 'whatsapp_api_token' ) && ( lusi_perm_setting( 'whatsapp_api_endpoint' ) || lusi_perm_setting( 'whatsapp_phone_id' ) ) ? __( 'Configurata, da verificare con test', 'lusi-permute' ) : __( 'Incompleta', 'lusi-permute' ) ) : __( 'Non applicabile', 'lusi-permute' ),
+			__( 'WP-Cron', 'lusi-permute' ) => $cron_disabled ? __( 'Disabilitato', 'lusi-permute' ) : __( 'Attivo', 'lusi-permute' ),
+			__( 'Prossimo retry', 'lusi-permute' ) => Database::next_notification_retry() ?: '—',
+			__( 'Notifiche fallite', 'lusi-permute' ) => Database::failed_notifications_count(),
 		);
 		echo '<section class="lusi-perm-panel"><dl class="lusi-perm-system-list">'; foreach ( $checks as $label => $value ) { $display = filter_var( $value, FILTER_VALIDATE_URL ) ? '<a href="' . esc_url( $value ) . '" target="_blank" rel="noopener">' . esc_html( $value ) . '</a>' : esc_html( (string) $value ); echo '<dt>' . esc_html( $label ) . '</dt><dd>' . $display . '</dd>'; } echo '</dl><div class="lusi-perm-quick-actions">';
 		foreach ( array( 'check' => __( 'Controlla aggiornamenti', 'lusi-permute' ), 'clear' => __( 'Svuota cache aggiornamenti', 'lusi-permute' ), 'test' => __( 'Testa connessione GitHub', 'lusi-permute' ) ) as $action => $label ) { echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="lusi_perm_updater_action"><input type="hidden" name="updater_action" value="' . esc_attr( $action ) . '">'; wp_nonce_field( 'lusi_perm_updater' ); echo '<button class="button' . ( 'check' === $action ? ' button-primary' : '' ) . '">' . esc_html( $label ) . '</button></form>'; }
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="lusi_perm_notification_diagnostic">'; wp_nonce_field( 'lusi_perm_notification_diagnostic' ); echo '<button class="button">' . esc_html__( 'Testa sistema notifiche', 'lusi-permute' ) . '</button></form>';
 		echo '</div></section>';
 		if ( ! empty( $release['changelog'] ) ) { echo '<section class="lusi-perm-panel"><h2>' . esc_html__( 'Changelog ultima release', 'lusi-permute' ) . '</h2><div class="lusi-perm-changelog">' . wp_kses_post( wpautop( $release['changelog'] ) ) . '</div></section>'; }
 		$this->footer();
@@ -437,7 +561,60 @@ class Admin {
 	}
 
 	public function email_test() {
-		$this->require_settings_cap(); check_admin_referer( 'lusi_perm_email_test' ); $recipient = sanitize_email( wp_unslash( $_POST['recipient'] ?? '' ) ); $result = $recipient && ( new Email() )->send_test( $recipient ); update_option( 'lusi_perm_email_test_result', array( 'result' => (bool) $result, 'date' => current_time( 'mysql' ), 'recipient' => $recipient ) ); $this->redirect_notice( admin_url( 'admin.php?page=lusi-permute-email' ), $result ? __( 'Email di test affidata correttamente a WordPress.', 'lusi-permute' ) : __( 'Invio non riuscito. Controlla la configurazione SMTP.', 'lusi-permute' ), $result ? 'success' : 'error' );
+		$this->require_settings_cap();
+		check_admin_referer( 'lusi_perm_email_test' );
+		$this->enforce_admin_rate_limit( 'email_test' );
+		$recipient = sanitize_email( wp_unslash( $_POST['recipient'] ?? '' ) );
+		$result = ( new Email() )->send_test( $recipient );
+		$this->redirect_notice( admin_url( 'admin.php?page=lusi-permute-email' ), ! empty( $result['success'] ) ? __( 'Email di test inviata a WordPress.', 'lusi-permute' ) : sprintf( __( 'Invio non riuscito: %s', 'lusi-permute' ), $result['error_message'] ), ! empty( $result['success'] ) ? 'success' : 'error' );
+	}
+
+	public function whatsapp_test() {
+		$this->require_settings_cap();
+		check_admin_referer( 'lusi_perm_whatsapp_test' );
+		$this->enforce_admin_rate_limit( 'whatsapp_test' );
+		$test = array( 'id' => 0, 'request_code' => 'TEST-' . wp_date( 'Ymd-His' ), 'customer_name' => 'Test', 'customer_surname' => 'Lusi Permute', 'customer_phone' => lusi_perm_setting( 'dealer_phone' ), 'vehicle_brand' => 'Veicolo', 'vehicle_model' => 'di test', 'registration_year' => wp_date( 'Y' ), 'mileage' => 0, 'request_type' => 'valuation' );
+		$result = WhatsApp::dealer_api_message( $test );
+		update_option( 'lusi_perm_whatsapp_last_result', array( 'date' => current_time( 'mysql' ), 'success' => ! empty( $result['success'] ), 'status' => $result['status'] ?? 'error', 'http_code' => absint( $result['http_code'] ?? 0 ), 'error' => $result['error_message'] ?? '' ), false );
+		$this->redirect_notice( admin_url( 'admin.php?page=lusi-permute-whatsapp' ), ! empty( $result['success'] ) ? sprintf( __( 'Messaggio di test elaborato dal provider (HTTP %d).', 'lusi-permute' ), $result['http_code'] ) : sprintf( __( 'Test WhatsApp fallito: %s', 'lusi-permute' ), $result['error_message'] ), ! empty( $result['success'] ) ? 'success' : 'error' );
+	}
+
+	public function notification_action() {
+		if ( ! current_user_can( 'edit_lusi_permutes' ) ) {
+			wp_die( esc_html__( 'Permessi insufficienti.', 'lusi-permute' ), 403 );
+		}
+		$request_id = absint( $_POST['request_id'] ?? 0 );
+		$type = sanitize_key( wp_unslash( $_POST['notification_type'] ?? '' ) );
+		if ( ! in_array( $type, array( 'admin_email', 'customer_email', 'dealer_whatsapp', 'all' ), true ) ) {
+			wp_die( esc_html__( 'Tipo di notifica non valido.', 'lusi-permute' ), 400 );
+		}
+		check_admin_referer( 'lusi_perm_notification_' . $request_id . '_' . $type );
+		$this->enforce_admin_rate_limit( 'resend_' . $request_id . '_' . $type );
+		$results = ( new Notifications() )->resend( $request_id, $type );
+		$success = array_filter( $results, function( $result ) { return ! empty( $result['success'] ); } );
+		$all_success = $results && count( $success ) === count( $results );
+		$message = $all_success ? __( 'Notifiche reinviate a WordPress/provider.', 'lusi-permute' ) : __( 'Reinvio completato con uno o più errori. Consulta la card Notifiche.', 'lusi-permute' );
+		$this->redirect_notice( admin_url( 'admin.php?page=lusi-permute-request&id=' . $request_id ), $message, $all_success ? 'success' : 'error' );
+	}
+
+	public function notification_diagnostic() {
+		$this->require_settings_cap();
+		check_admin_referer( 'lusi_perm_notification_diagnostic' );
+		$this->enforce_admin_rate_limit( 'notification_diagnostic' );
+		global $wpdb;
+		$t = Database::tables();
+		$recipient = Notification_Settings::admin_recipients();
+		$checks = array(
+			'configuration' => (bool) $recipient,
+			'wp_mail'       => function_exists( 'wp_mail' ),
+			'whatsapp_link' => 'off' === Notification_Settings::whatsapp_mode() || (bool) WhatsApp::test_link(),
+			'whatsapp_api'  => 'api' !== Notification_Settings::whatsapp_mode() || ( lusi_perm_setting( 'whatsapp_api_token' ) && ( lusi_perm_setting( 'whatsapp_api_endpoint' ) || lusi_perm_setting( 'whatsapp_phone_id' ) ) ),
+			'cron'          => ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ),
+			'database'      => $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t['notifications'] ) ) === $t['notifications'],
+		);
+		update_option( 'lusi_perm_notification_diagnostic', array( 'date' => current_time( 'mysql' ), 'checks' => $checks ), false );
+		$failed = array_keys( array_filter( $checks, function( $ok ) { return ! $ok; } ) );
+		$this->redirect_notice( admin_url( 'admin.php?page=lusi-permute-system' ), $failed ? sprintf( __( 'Diagnosi completata. Da verificare: %s.', 'lusi-permute' ), implode( ', ', $failed ) ) : __( 'Diagnosi notifiche completata: configurazione, email, WhatsApp, cron e database risultano disponibili.', 'lusi-permute' ), $failed ? 'error' : 'success' );
 	}
 
 	public function updater_action() {
@@ -472,6 +649,44 @@ class Admin {
 
 	private function log_files() {
 		$uploads = wp_upload_dir(); $dir = trailingslashit( $uploads['basedir'] ) . 'lusi-permute/logs'; if ( ! is_dir( $dir ) ) { return array(); } $files = glob( trailingslashit( $dir ) . 'lusi-permute-*.log*' ); if ( ! $files ) { return array(); } rsort( $files ); return $files;
+	}
+
+	public function configuration_notices() {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		if ( 0 !== strpos( $page, 'lusi-permute' ) || ! current_user_can( 'manage_lusi_permutes_settings' ) ) {
+			return;
+		}
+		$messages = array();
+		if ( Notification_Settings::admin_email_enabled() && ! Notification_Settings::admin_recipients() ) {
+			$messages[] = __( 'Lusi Permute: nessun destinatario email valido. Le richieste saranno salvate, ma la notifica al concessionario non potrà essere inviata.', 'lusi-permute' );
+		}
+		$test = get_option( 'lusi_perm_email_test_result', array() );
+		if ( $test && empty( $test['success'] ) ) {
+			$messages[] = __( 'Lusi Permute: l’ultimo test email è fallito. Verifica la configurazione SMTP di WordPress.', 'lusi-permute' );
+		}
+		if ( 'api' === Notification_Settings::whatsapp_mode() && ( ! lusi_perm_setting( 'whatsapp_api_token' ) || ( ! lusi_perm_setting( 'whatsapp_api_endpoint' ) && ! lusi_perm_setting( 'whatsapp_phone_id' ) ) ) ) {
+			$messages[] = __( 'Lusi Permute: WhatsApp è impostato come automatico, ma la Business API è incompleta.', 'lusi-permute' );
+		}
+		if ( 'off' !== Notification_Settings::whatsapp_mode() && ! Notification_Settings::dealer_whatsapp_number() ) {
+			$messages[] = __( 'Lusi Permute: il numero WhatsApp del concessionario è mancante o non valido.', 'lusi-permute' );
+		}
+		if ( Database::failed_notifications_count() ) {
+			$messages[] = sprintf( __( 'Lusi Permute: %d notifiche richiedono verifica o reinvio manuale.', 'lusi-permute' ), Database::failed_notifications_count() );
+		}
+		if ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON && Database::next_notification_retry() ) {
+			$messages[] = __( 'Lusi Permute: WP-Cron è disabilitato e sono presenti retry programmati.', 'lusi-permute' );
+		}
+		foreach ( $messages as $message ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html( $message ) . '</p></div>';
+		}
+	}
+
+	private function enforce_admin_rate_limit( $action ) {
+		$key = 'lusi_perm_admin_rate_' . get_current_user_id() . '_' . sanitize_key( $action );
+		if ( get_transient( $key ) ) {
+			wp_die( esc_html__( 'Azione già eseguita. Attendi alcuni secondi prima di riprovare.', 'lusi-permute' ), 429 );
+		}
+		set_transient( $key, 1, 10 );
 	}
 
 	private function require_settings_cap() { if ( ! current_user_can( 'manage_lusi_permutes_settings' ) ) { wp_die( esc_html__( 'Permessi insufficienti.', 'lusi-permute' ), 403 ); } }

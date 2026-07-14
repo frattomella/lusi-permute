@@ -18,6 +18,10 @@
 - Eseguire il test da **Lusi Permute → Email**.
 - Controllare log del plugin SMTP, cartella spam e DNS SPF/DKIM/DMARC.
 - Usare un mittente appartenente al dominio del sito.
+- Aprire la card **Notifiche** della richiesta per vedere tentativi, ultimo errore e prossimo retry.
+- Controllare in **Stato sistema** destinatario effettivo, plugin SMTP rilevato e ultimo errore `wp_mail_failed`.
+
+La richiesta non viene eliminata se email o WhatsApp falliscono. Dopo quattro tentativi la notifica passa a **Da verificare** ed è reinviabile manualmente.
 
 ## Aggiornamento non rilevato
 
@@ -37,4 +41,3 @@
 - Test nonce, capability, XSS, SQL injection, upload pericoloso, rate limit e duplicati.
 - Installazione dello ZIP su WordPress pulito e aggiornamento dalla versione precedente.
 - Verifica commit, tag, release pubblica, asset scaricabile e updater WordPress.
-
