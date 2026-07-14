@@ -1,0 +1,12 @@
+/.git
+/.github
+/.idea
+/.vscode
+/node_modules
+/tests
+/build
+/.env
+/.env.*
+*.zip
+*.log
+

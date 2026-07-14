@@ -1,0 +1,68 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate PHP
+        run: find . -type f -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Validate JavaScript
+        run: |
+          node --check public/js/lusi-permute.js
+          node --check admin/js/lusi-permute-admin.js
+
+      - name: Validate version against tag
+        shell: bash
+        run: |
+          VERSION=$(sed -n "s/.*LUSI_PERMUTE_VERSION', '\([^']*\)'.*/\1/p" lusi-permute.php)
+          test -n "$VERSION"
+          test "v$VERSION" = "${GITHUB_REF_NAME}"
+
+      - name: Build installable ZIP
+        shell: bash
+        run: |
+          PACKAGE_ROOT="${RUNNER_TEMP}/lusi-permute-package"
+          mkdir -p "$PACKAGE_ROOT/lusi-permute"
+          rsync -a ./ "$PACKAGE_ROOT/lusi-permute/" \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.gitignore' \
+            --exclude='.gitattributes' \
+            --exclude='.distignore' \
+            --exclude='.idea/' \
+            --exclude='.vscode/' \
+            --exclude='node_modules/' \
+            --exclude='vendor/bin/' \
+            --exclude='tests/' \
+            --exclude='build/' \
+            --exclude='*.zip' \
+            --exclude='.env*'
+          cd "$PACKAGE_ROOT"
+          zip -r "${GITHUB_WORKSPACE}/lusi-permute.zip" lusi-permute
+          unzip -l "${GITHUB_WORKSPACE}/lusi-permute.zip"
+
+      - name: Create public GitHub Release and upload ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" lusi-permute.zip --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" lusi-permute.zip \
+              --title "Lusi Permute ${GITHUB_REF_NAME}" \
+              --notes-file CHANGELOG.md \
+              --latest
+          fi
