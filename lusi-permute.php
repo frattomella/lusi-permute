@@ -3,7 +3,7 @@
  * Plugin Name:       Lusi Permute
  * Plugin URI:        https://github.com/frattomella/lusi-permute
  * Description:       Gestione professionale delle richieste di valutazione, vendita e permuta veicoli.
- * Version:           1.0.1
+ * Version:           1.0.2
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Lusi
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LUSI_PERMUTE_VERSION', '1.0.1' );
+define( 'LUSI_PERMUTE_VERSION', '1.0.2' );
 define( 'LUSI_PERMUTE_FILE', __FILE__ );
 define( 'LUSI_PERMUTE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LUSI_PERMUTE_URL', plugin_dir_url( __FILE__ ) );

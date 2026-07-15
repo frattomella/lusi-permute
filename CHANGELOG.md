@@ -2,6 +2,15 @@
 
 Tutte le modifiche rilevanti a Lusi Permute sono documentate in questo file. Il progetto segue [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-07-15
+
+### Changed
+
+- Rimossa dal wizard pubblico l'opzione “Voglio solo una valutazione”.
+- Ridisegnate le due scelte commerciali su desktop con griglia bilanciata e spaziature fluide.
+- Aumentata la larghezza massima del wizard completo e rese adattive griglie, padding e upload sui viewport desktop.
+- Limitati i nuovi invii ai tipi `trade` e `sell`, mantenendo la lettura dei record storici `valuation` nell'amministrazione.
+
 ## [1.0.1] - 2026-07-14
 
 ### Fixed

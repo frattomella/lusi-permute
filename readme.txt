@@ -4,7 +4,7 @@ Tags: permuta, valutazione auto, concessionario, veicoli, lead
 Requires at least: 6.4
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -60,6 +60,11 @@ No, l'impostazione predefinita è Conserva dati. L'amministratore può scegliere
 
 == Changelog ==
 
+= 1.0.2 =
+* Rimossa dal wizard pubblico l'opzione di sola valutazione.
+* Ottimizzato il layout desktop con larghezza fluida, spaziature adattive e due scelte commerciali bilanciate.
+* Limitati i nuovi invii ai tipi permuta e vendita, preservando lo storico delle richieste esistenti.
+
 = 1.0.1 =
 * Corretto l'invio delle notifiche email per le nuove richieste.
 * Aggiunta validazione destinatari, mittente sicuro e gestione di `wp_mail_failed`.
@@ -71,6 +76,9 @@ No, l'impostazione predefinita è Conserva dati. L'amministratore può scegliere
 * Wizard pubblico, upload, database, dashboard, email, WhatsApp, PDF, privacy e updater GitHub.
 
 == Upgrade Notice ==
+
+= 1.0.2 =
+Il wizard propone ora soltanto permuta e vendita e sfrutta meglio lo spazio disponibile sui desktop.
 
 = 1.0.1 =
 Aggiornamento critico: rende affidabili e tracciabili email e WhatsApp senza perdere le richieste in caso di errore.

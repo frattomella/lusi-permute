@@ -44,6 +44,21 @@ try {
 		'body_condition' => 'good', 'request_type' => 'trade', 'privacy' => true, 'marketing' => false,
 		'source_url' => $base . '/',
 	);
+	$invalid_payload = $payload;
+	$invalid_payload['request_type'] = 'valuation';
+	list( $invalid_status, $invalid_response ) = lp_ajax_curl(
+		$base . '/wp-admin/admin-ajax.php',
+		array(
+			'action' => 'lusi_perm_submit',
+			'nonce' => $match[1],
+			'payload' => json_encode( $invalid_payload ),
+		)
+	);
+	$invalid_json_start = strpos( $invalid_response, '{' );
+	$invalid_data = json_decode( false === $invalid_json_start ? $invalid_response : substr( $invalid_response, $invalid_json_start ), true );
+	if ( 422 !== $invalid_status || ! empty( $invalid_data['success'] ) ) {
+		throw new RuntimeException( 'Removed valuation request type was accepted.' );
+	}
 	$post = array(
 		'action' => 'lusi_perm_submit',
 		'nonce' => $match[1],
@@ -57,7 +72,7 @@ try {
 	if ( 200 !== $status || empty( $data['success'] ) || empty( $data['data']['request_code'] ) ) {
 		throw new RuntimeException( 'AJAX request failed: ' . strip_tags( $response ) );
 	}
-	echo json_encode( array( 'ok' => true, 'status' => $status, 'request_code' => $data['data']['request_code'], 'upload_errors' => $data['data']['upload_errors'] ), JSON_PRETTY_PRINT ) . PHP_EOL;
+	echo json_encode( array( 'ok' => true, 'status' => $status, 'rejected_status' => $invalid_status, 'request_code' => $data['data']['request_code'], 'upload_errors' => $data['data']['upload_errors'] ), JSON_PRETTY_PRINT ) . PHP_EOL;
 } catch ( Throwable $error ) {
 	fwrite( STDERR, $error->getMessage() . PHP_EOL );
 	exit( 1 );

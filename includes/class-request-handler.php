@@ -85,6 +85,9 @@ class Request_Handler {
 		if ( strlen( preg_replace( '/\D/', '', $p['phone'] ) ) < 7 ) {
 			throw new \InvalidArgumentException( $required['phone'] );
 		}
+		if ( ! in_array( sanitize_key( $p['request_type'] ), array( 'trade', 'sell' ), true ) ) {
+			throw new \InvalidArgumentException( $required['request_type'] );
+		}
 		$year = (int) $p['year'];
 		if ( $year < 1900 || $year > (int) wp_date( 'Y' ) + 1 ) {
 			throw new \InvalidArgumentException( __( 'Controlla l’anno di immatricolazione.', 'lusi-permute' ) );

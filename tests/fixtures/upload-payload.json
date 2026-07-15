@@ -1,2 +1,1 @@
-{"name":"Laura","surname":"Upload","phone":"+39 333 7654321","email":"laura.upload@example.com","preferred_contact":"email","brand":"Toyota","model":"Yaris","year":"2022","mileage":"27000","fuel_type":"Ibrida","transmission":"Automatico","request_type":"valuation","privacy":"1","data_declaration":"1","source_url":"http://127.0.0.1:8089/"}
-
+{"name":"Laura","surname":"Upload","phone":"+39 333 7654321","email":"laura.upload@example.com","preferred_contact":"email","brand":"Toyota","model":"Yaris","year":"2022","mileage":"27000","fuel_type":"Ibrida","transmission":"Automatico","request_type":"sell","privacy":"1","data_declaration":"1","source_url":"http://127.0.0.1:8089/"}
